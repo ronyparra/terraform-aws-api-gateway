@@ -152,54 +152,59 @@ module "api_routes" {
 }
 ```
 
-## Submódulo dynamodb-integration
+## Submódulo dynamodb-route
 
-Este submódulo permite integración directa entre API Gateway y DynamoDB GetItem sin Lambda. Ideal para endpoints de lectura simple como consultar status de jobs.
-
-### Inputs
-
-| Name                        | Type        | Description                                    | Required | Default |
-| --------------------------- | ----------- | ---------------------------------------------- | -------- | ------- |
-| api_gateway_id              | string      | API Gateway ID                                 | yes      |         |
-| api_gateway_root_id         | string      | API Gateway root resource ID                   | yes      |         |
-| name_prefix                 | string      | Prefix for resource names                      | yes      |         |
-| resource_path               | string      | Resource path (e.g., 'status')                 | yes      |         |
-| path_parameter_name         | string      | Path parameter name (e.g., 'jobId')            | no       | "id"    |
-| dynamodb_table_name         | string      | DynamoDB table name                            | yes      |         |
-| dynamodb_table_arn          | string      | DynamoDB table ARN                             | yes      |         |
-| dynamodb_partition_key_name | string      | DynamoDB partition key name                    | yes      |         |
-| api_key_required            | bool        | Whether API key is required                    | no       | true    |
-| enable_cors                 | bool        | Enable CORS (OPTIONS method)                   | no       | true    |
-| response_template           | string      | Custom VTL response template (null = default)  | no       | null    |
-| common_tags                 | map(string) | Common tags                                    | no       | {}      |
-
-### Outputs
-
-| Name                  | Type   | Description                                |
-| --------------------- | ------ | ------------------------------------------ |
-| resource_id           | string | API Gateway resource ID for main path      |
-| parameter_resource_id | string | API Gateway resource ID for parameter path |
-| iam_role_arn          | string | IAM Role ARN for DynamoDB access           |
-| iam_role_name         | string | IAM Role name for DynamoDB access          |
-| method_id             | string | API Gateway method ID for GET              |
-| integration_id        | string | API Gateway integration ID                 |
+Este submódulo crea un **API Gateway REST completo** con integración directa a DynamoDB GetItem, incluyendo API Key y Usage Plan. Ideal cuando necesitas un API separado para consultas simples a DynamoDB.
 
 ### Características
 
+- **API Gateway REST completo**: Crea todo el API desde cero
 - **Read-Only**: Solo operación GetItem de DynamoDB
-- **API Key**: Requiere API key por defecto para seguridad
+- **API Key**: Incluye API Key y Usage Plan automáticamente
 - **CORS**: Soporte CORS habilitado por defecto
 - **Sin Lambda**: Integración directa, menor latencia y costo
-- **VTL Template**: Template de respuesta customizable
+
+### Inputs
+
+| Name                        | Type        | Description                                   | Required | Default                          |
+| --------------------------- | ----------- | --------------------------------------------- | -------- | -------------------------------- |
+| api_name                    | string      | REST API Gateway name                         | yes      |                                  |
+| api_description             | string      | REST API Gateway description                  | no       | "REST API with DynamoDB integration" |
+| stage_name                  | string      | API Gateway stage name                        | yes      |                                  |
+| name_prefix                 | string      | Prefix for resource names                     | yes      |                                  |
+| resource_path               | string      | Resource path (e.g., 'status')                | yes      |                                  |
+| path_parameter_name         | string      | Path parameter name (e.g., 'jobId')           | no       | "id"                             |
+| dynamodb_table_name         | string      | DynamoDB table name                           | yes      |                                  |
+| dynamodb_table_arn          | string      | DynamoDB table ARN                            | yes      |                                  |
+| dynamodb_partition_key_name | string      | DynamoDB partition key name                   | yes      |                                  |
+| enable_cors                 | bool        | Enable CORS (OPTIONS method)                  | no       | true                             |
+| response_template           | string      | Custom VTL response template (null = default) | no       | null                             |
+| common_tags                 | map(string) | Common tags                                   | no       | {}                               |
+
+### Outputs
+
+| Name              | Type   | Description                           |
+| ----------------- | ------ | ------------------------------------- |
+| api_id            | string | REST API Gateway ID                   |
+| api_name          | string | REST API Gateway name                 |
+| api_endpoint      | string | API Gateway invoke URL                |
+| api_execution_arn | string | API Gateway execution ARN             |
+| stage_name        | string | API Gateway stage name                |
+| api_key_id        | string | API Key ID                            |
+| api_key_value     | string | API Key value (sensitive)             |
+| usage_plan_id     | string | Usage Plan ID                         |
+| endpoint_url      | string | Full endpoint URL                     |
+| iam_role_arn      | string | IAM Role ARN for DynamoDB access      |
 
 ### Uso
 
 ```hcl
 module "job_status_api" {
-  source = "git::https://github.com/KaribuLab/terraform-aws-api-gateway.git//dynamodb-integration?ref=v1.1.0"
+  source = "git::https://github.com/ronyparra/terraform-aws-api-gateway.git//dynamodb-route?ref=feature/dynamodb-integration"
 
-  api_gateway_id      = module.api_gateway.api_gateway_id
-  api_gateway_root_id = module.api_gateway.api_gateway_root_id
+  api_name        = "my-app-status-api"
+  api_description = "Job status query API"
+  stage_name      = "prod"
 
   name_prefix                 = "my-app"
   resource_path               = "status"
@@ -208,33 +213,23 @@ module "job_status_api" {
   dynamodb_table_arn          = "arn:aws:dynamodb:us-west-2:123456789012:table/my-jobs-table"
   dynamodb_partition_key_name = "job_id"
 
-  api_key_required = true
-  enable_cors      = true
+  enable_cors = true
 
   common_tags = {
     Environment = "production"
     Project     = "my-project"
   }
 }
-```
 
-Esto crea el endpoint: `GET /status/{jobId}` que consulta DynamoDB directamente.
-
-### Custom Response Template
-
-Por defecto, el módulo retorna el Item completo de DynamoDB. Puedes customizar la respuesta con VTL:
-
-```hcl
-module "job_status_api" {
-  # ... otros parámetros ...
-
-  response_template = <<EOF
-#set($item = $input.path('$.Item'))
-{
-  "job_id": "$item.job_id.S",
-  "status": "$item.status.S",
-  "created_at": "$item.created_at.S"
-}
-EOF
+# Get API Key value
+output "api_key" {
+  value     = module.job_status_api.api_key_value
+  sensitive = true
 }
 ```
+
+Esto crea:
+- REST API Gateway: `https://<api-id>.execute-api.<region>.amazonaws.com/prod`
+- Endpoint: `GET /status/{jobId}`
+- API Key para autenticación
+- Integración directa con DynamoDB

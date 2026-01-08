@@ -1,15 +1,21 @@
-variable "api_gateway_id" {
-  description = "REST API Gateway ID"
+variable "api_name" {
+  description = "REST API Gateway name"
   type        = string
 }
 
-variable "api_gateway_root_id" {
-  description = "REST API Gateway root resource ID"
+variable "api_description" {
+  description = "REST API Gateway description"
+  type        = string
+  default     = "REST API with DynamoDB integration"
+}
+
+variable "stage_name" {
+  description = "API Gateway stage name"
   type        = string
 }
 
 variable "name_prefix" {
-  description = "Prefix for resource names (IAM roles)"
+  description = "Prefix for resource names (IAM roles, API keys, etc.)"
   type        = string
 }
 
@@ -39,12 +45,6 @@ variable "dynamodb_partition_key_name" {
   type        = string
 }
 
-variable "api_key_required" {
-  description = "Whether API key is required for this endpoint"
-  type        = bool
-  default     = true
-}
-
 variable "enable_cors" {
   description = "Enable CORS (OPTIONS method)"
   type        = bool
@@ -52,7 +52,7 @@ variable "enable_cors" {
 }
 
 variable "response_template" {
-  description = "Custom VTL response template. If null, uses default template that returns the Item"
+  description = "Custom VTL response template. If null, returns the full Item"
   type        = string
   default     = null
 }
