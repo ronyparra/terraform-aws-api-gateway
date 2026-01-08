@@ -151,3 +151,90 @@ module "api_routes" {
   }
 }
 ```
+
+## Submódulo dynamodb-integration
+
+Este submódulo permite integración directa entre API Gateway y DynamoDB GetItem sin Lambda. Ideal para endpoints de lectura simple como consultar status de jobs.
+
+### Inputs
+
+| Name                        | Type        | Description                                    | Required | Default |
+| --------------------------- | ----------- | ---------------------------------------------- | -------- | ------- |
+| api_gateway_id              | string      | API Gateway ID                                 | yes      |         |
+| api_gateway_root_id         | string      | API Gateway root resource ID                   | yes      |         |
+| name_prefix                 | string      | Prefix for resource names                      | yes      |         |
+| resource_path               | string      | Resource path (e.g., 'status')                 | yes      |         |
+| path_parameter_name         | string      | Path parameter name (e.g., 'jobId')            | no       | "id"    |
+| dynamodb_table_name         | string      | DynamoDB table name                            | yes      |         |
+| dynamodb_table_arn          | string      | DynamoDB table ARN                             | yes      |         |
+| dynamodb_partition_key_name | string      | DynamoDB partition key name                    | yes      |         |
+| api_key_required            | bool        | Whether API key is required                    | no       | true    |
+| enable_cors                 | bool        | Enable CORS (OPTIONS method)                   | no       | true    |
+| response_template           | string      | Custom VTL response template (null = default)  | no       | null    |
+| common_tags                 | map(string) | Common tags                                    | no       | {}      |
+
+### Outputs
+
+| Name                  | Type   | Description                                |
+| --------------------- | ------ | ------------------------------------------ |
+| resource_id           | string | API Gateway resource ID for main path      |
+| parameter_resource_id | string | API Gateway resource ID for parameter path |
+| iam_role_arn          | string | IAM Role ARN for DynamoDB access           |
+| iam_role_name         | string | IAM Role name for DynamoDB access          |
+| method_id             | string | API Gateway method ID for GET              |
+| integration_id        | string | API Gateway integration ID                 |
+
+### Características
+
+- **Read-Only**: Solo operación GetItem de DynamoDB
+- **API Key**: Requiere API key por defecto para seguridad
+- **CORS**: Soporte CORS habilitado por defecto
+- **Sin Lambda**: Integración directa, menor latencia y costo
+- **VTL Template**: Template de respuesta customizable
+
+### Uso
+
+```hcl
+module "job_status_api" {
+  source = "git::https://github.com/KaribuLab/terraform-aws-api-gateway.git//dynamodb-integration?ref=v1.1.0"
+
+  api_gateway_id      = module.api_gateway.api_gateway_id
+  api_gateway_root_id = module.api_gateway.api_gateway_root_id
+
+  name_prefix                 = "my-app"
+  resource_path               = "status"
+  path_parameter_name         = "jobId"
+  dynamodb_table_name         = "my-jobs-table"
+  dynamodb_table_arn          = "arn:aws:dynamodb:us-west-2:123456789012:table/my-jobs-table"
+  dynamodb_partition_key_name = "job_id"
+
+  api_key_required = true
+  enable_cors      = true
+
+  common_tags = {
+    Environment = "production"
+    Project     = "my-project"
+  }
+}
+```
+
+Esto crea el endpoint: `GET /status/{jobId}` que consulta DynamoDB directamente.
+
+### Custom Response Template
+
+Por defecto, el módulo retorna el Item completo de DynamoDB. Puedes customizar la respuesta con VTL:
+
+```hcl
+module "job_status_api" {
+  # ... otros parámetros ...
+
+  response_template = <<EOF
+#set($item = $input.path('$.Item'))
+{
+  "job_id": "$item.job_id.S",
+  "status": "$item.status.S",
+  "created_at": "$item.created_at.S"
+}
+EOF
+}
+```
